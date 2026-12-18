@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignBridge Counter</title><style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0b1020;color:#f4f6ff}main{max-width:980px;margin:auto;padding:28px}
+h1{font-size:42px;margin:0}.sub{color:#c7cdf5;font-size:19px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:#171e38;border:1px solid #39457a;border-radius:18px;padding:20px}button{background:#ffd166;border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:17px;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:4px solid #7ee0ff;outline-offset:2px}
+textarea,input{width:100%;box-sizing:border-box;border-radius:12px;padding:13px;font-size:18px;margin:10px 0}.out{background:#fff;color:#111;border-radius:14px;padding:18px;font-size:24px;min-height:70px}
+.badge{display:inline-block;background:#24305e;padding:6px 10px;border-radius:999px}.quick{display:flex;flex-wrap:wrap;gap:8px}.quick button{background:#2b3766;color:#fff}
+</style></head><body><main>
+<p class="badge">IRIS 5 hackathon prototype</p><h1>SignBridge Counter</h1>
+<p class="sub">A two-way service counter for Deaf visitors and hearing staff. Sign in, read big text. Type back, show signing avatar and speech. No account needed for the visitor.</p>
+<p id="mode" aria-live="polite">Checking mode...</p>
+<div class="grid">
+<section class="card" aria-labelledby="a"><h2 id="a">1. Visitor signs</h2>
+<p>Upload or paste a sign-language video URL in live mode. In demo mode pick a phrase to test the counter flow.</p>
+<input id="video" aria-label="Sign language video URL" placeholder="https://.../signing.mp4">
+<div class="quick" id="quick"></div><br><button id="translate">Translate signing to text</button>
+<h3>Staff sees</h3><div class="out" id="visitorOut" aria-live="polite">Waiting for signing.</div></section>
+<section class="card" aria-labelledby="b"><h2 id="b">2. Staff replies</h2>
+<textarea id="reply" rows="4" aria-label="Staff reply">Please take a number. Your ID card will be ready in ten minutes.</textarea>
+<button id="generate">Show reply as signing</button> <button id="speak">Speak reply</button>
+<h3>Visitor sees</h3><div class="out" id="staffOut" aria-live="polite">Reply will appear here in large text.</div>
+<p id="avatarNote"></p></section></div>
+<section class="card"><h2>Why this matters</h2><p>Clinics, banks, schools and government counters still expect speech or typing. SignBridge turns an ordinary counter tablet into a shared conversation surface: IRIS 5 reads signing, the reply returns as signing avatar, speech and large text. Queue number, privacy shutter and one-tap common phrases keep it usable under stress.</p>
+<button id="ticket">Print queue ticket S-042</button> <span id="ticketOut" aria-live="polite"></span></section>
+</main><script>
+const phrases=["I need help renewing my ID card","Where is the pharmacy?","I have an appointment at nine","Please write it down for me"];
+const quick=document.getElementById('quick');
+phrases.forEach(p=>{let b=document.createElement('button');b.textContent=p;b.onclick=()=>translate(p);quick.appendChild(b)});
+async function post(path,body){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json()}
+async function translate(text){let v=document.getElementById('video').value;let d=await post('/api/translate-sign',v?{video_url:v}:{text:text||phrases[0]});
+document.getElementById('visitorOut').textContent=(d.result&&d.result.text)||JSON.stringify(d.result);document.getElementById('mode').textContent='Mode: '+d.mode+' via '+d.endpoint+' '+(d.model||'')}
+document.getElementById('translate').onclick=()=>translate();
+document.getElementById('generate').onclick=async()=>{let t=document.getElementById('reply').value;let d=await post('/api/generate-sign',{text:t});
+document.getElementById('staffOut').textContent=t;document.getElementById('avatarNote').textContent='Signing avatar: '+d.mode+' via '+d.endpoint+'. '+(d.result.note||'Live avatar job created.');};
+document.getElementById('speak').onclick=async()=>{let t=document.getElementById('reply').value;await post('/api/speech',{text:t});speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
+document.getElementById('ticket').onclick=()=>document.getElementById('ticketOut').textContent='Ticket S-042 ready. Counter 3.';
+fetch('/health').then(r=>r.json()).then(d=>document.getElementById('mode').textContent=d.live?'Live Sign-Speak API connected.':'Demo mode. Add SIGN_SPEAK_API_KEY on the server for live IRIS 5.');
+</script></body></html>

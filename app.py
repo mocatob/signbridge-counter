@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""SignBridge Counter: two-way accessible service counter.
+Live mode uses Sign-Speak /v1 API when SIGN_SPEAK_API_KEY is set.
+Demo mode is clearly labelled and never pretends to be live recognition.
+"""
+import json, os, urllib.request, urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+API_BASE = os.environ.get("SIGN_SPEAK_API_BASE", "https://api.sign-speak.com/v1")
+API_KEY = os.environ.get("SIGN_SPEAK_API_KEY", "")
+
+def api_call(path, payload):
+    req = urllib.request.Request(API_BASE + path, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}", "X-api-key": API_KEY}, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read() or b"{}")
+
+def translate_sign(payload):
+    """payload: {video_url} or {text} for demo phrases."""
+    if API_KEY and payload.get("video_url"):
+        return {"mode": "live", "endpoint": "POST /sign/translations", "model": "iris.5.glance",
+                "result": api_call("/sign/translations", {"video_url": payload["video_url"], "model": "iris.5.glance"})}
+    text = (payload.get("text") or "I need help renewing my ID card").strip()
+    return {"mode": "demo", "endpoint": "POST /sign/translations", "model": "iris.5.glance",
+            "result": {"text": text, "segments": [{"start": 0.0, "end": 2.4, "text": text}], "note": "Demo mode: set SIGN_SPEAK_API_KEY for live IRIS 5."}}
+
+def generate_sign(payload):
+    text = (payload.get("text") or "").strip()
+    if not text:
+        raise ValueError("text required")
+    if API_KEY:
+        return {"mode": "live", "endpoint": "POST /sign/generations", "result": api_call("/sign/generations", {"text": text})}
+    return {"mode": "demo", "endpoint": "POST /sign/generations",
+            "result": {"text": text, "avatar": "queued in live mode", "note": "Demo mode: set SIGN_SPEAK_API_KEY for live avatar video."}}
+
+def speech(payload):
+    text = (payload.get("text") or "").strip()
+    if not text:
+        raise ValueError("text required")
+    if API_KEY:
+        return {"mode": "live", "endpoint": "POST /audio/speech", "result": api_call("/audio/speech", {"text": text})}
+    return {"mode": "demo", "endpoint": "POST /audio/speech", "result": {"text": text, "note": "Browser speechSynthesis used in demo."}}
+
+class H(BaseHTTPRequestHandler):
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            body = (ROOT / "index.html").read_bytes()
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        elif self.path == "/health":
+            self.send_json({"ok": True, "live": bool(API_KEY), "service": "signbridge-counter"})
+        else:
+            self.send_json({"error": "not found"}, 404)
+    def do_POST(self):
+        try:
+            payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            routes = {"/api/translate-sign": translate_sign, "/api/generate-sign": generate_sign, "/api/speech": speech}
+            if self.path not in routes: return self.send_json({"error": "not found"}, 404)
+            self.send_json(routes[self.path](payload))
+        except Exception as e:
+            self.send_json({"error": str(e)}, 400)
+    def log_message(self, *a): pass
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8765"))
+    print(f"SignBridge Counter on http://127.0.0.1:{port} live={bool(API_KEY)}")
+    HTTPServer(("127.0.0.1", port), H).serve_forever()
