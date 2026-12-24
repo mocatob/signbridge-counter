@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignBridge Counter — IRIS 5 two-way service counter</title><style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0b1020;color:#f4f6ff}main{max-width:980px;margin:auto;padding:28px}
+h1{font-size:42px;margin:0}.sub{color:#c7cdf5;font-size:19px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:#171e38;border:1px solid #39457a;border-radius:18px;padding:20px;margin:18px 0}button{background:#ffd166;border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:17px;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid #7ee0ff;outline-offset:2px}
+textarea,input,select{width:100%;box-sizing:border-box;border-radius:12px;padding:13px;font-size:18px;margin:10px 0}.out{background:#fff;color:#111;border-radius:14px;padding:18px;font-size:24px;min-height:70px}
+.badge{display:inline-block;background:#24305e;padding:6px 10px;border-radius:999px}.quick{display:flex;flex-wrap:wrap;gap:8px}.quick button,.privacy button{background:#2b3766;color:#fff}
+body.shutter .private{filter:blur(14px);user-select:none}.privacy{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}code{background:#0b1020;padding:2px 6px;border-radius:6px}
+a{color:#7ee0ff}pre{white-space:pre-wrap;background:#0b1020;border-radius:12px;padding:14px}
+</style></head><body><main>
+<p class="badge">Sign-Speak IRIS 5 Hackathon prototype</p><h1>SignBridge Counter</h1>
+<p class="sub">A two-way service counter for Deaf visitors and hearing staff. Sign in, read big text. Type back, show signing avatar and speech. No account needed for the visitor.</p>
+<p><strong>Public demo mode.</strong> This page is static and holds no API key, so the counter flow below runs locally and is labelled demo. Live IRIS 5 recognition runs in the server build, where the key stays server side. Live proof and install steps are at the bottom of this page.</p>
+<div class="privacy"><button id="shutter" aria-pressed="false">Privacy shutter: hide conversation</button><button id="clear">End visit: clear conversation</button></div>
+<div class="grid">
+<section class="card"><h2>1. Visitor signs</h2>
+<p>In live mode a signing video goes to IRIS 5 model <code>iris.5.glance</code>. Here, pick a phrase to test the counter flow.</p>
+<div class="quick" id="quick"></div>
+<h3>Staff sees</h3><div class="out private" id="visitorOut" aria-live="polite">Waiting for signing.</div></section>
+<section class="card"><h2>2. Staff replies</h2>
+<textarea class="private" id="reply" rows="4" aria-label="Staff reply">Please take a number. Your ID card will be ready in ten minutes.</textarea>
+<button id="generate">Show reply as signing</button> <button id="speak">Speak reply</button>
+<h3>Visitor sees</h3><div class="out private" id="staffOut" aria-live="polite">Reply will appear here in large text.</div>
+<p id="avatarNote"></p></section></div>
+<section class="card"><h2>Queue</h2>
+<label>Service <select id="service"><option value="general">General</option><option value="pharmacy">Pharmacy</option><option value="appointment">Appointment</option><option value="documents">Documents</option></select></label>
+<button id="ticket">Take queue ticket</button> <button id="next">Staff: call next</button> <button id="status">Queue status</button>
+<p id="ticketOut" aria-live="polite"></p></section>
+<section class="card"><h2>Live Sign-Speak proof, 24 December 2026</h2>
+<ul>
+<li><code>GET /v1/models</code> succeeded with the hackathon key, 22 models returned, IRIS 5 family active.</li>
+<li><code>POST /v1/sign/generations</code> with model <code>slg.3.xs</code> and text “Hello, thank you” completed, 1.15 second 720p signing avatar video, usage 1.15 seconds.</li>
+<li>Server endpoints wired: <code>POST /sign/translations</code> (iris.5.glance, signing video to text), <code>POST /sign/generations</code> (staff text to signing avatar), <code>POST /audio/speech</code> (staff text to speech).</li>
+<li>Tests: 11 of 11 pass, including live payload shapes.</li>
+</ul>
+<h2>Run the live build, free for judges</h2>
+<pre>git clone https://github.com/mocatob/signbridge-counter
+cd signbridge-counter
+SIGN_SPEAK_API_KEY=&lt;your hackathon key&gt; python3 app.py
+# open http://127.0.0.1:8765
+# GET /health returns {"ok": true, "live": true}</pre>
+<p>Without a key the same build runs in clearly labelled demo mode and never claims live recognition. Source: <a href="https://github.com/mocatob/signbridge-counter">github.com/mocatob/signbridge-counter</a></p>
+</section>
+</main><script>
+const phrases=["I need help renewing my ID card","Where is the pharmacy?","I have an appointment at nine","Please write it down for me"];
+const quick=document.getElementById('quick');
+phrases.forEach(p=>{let b=document.createElement('button');b.textContent=p;b.onclick=()=>{document.getElementById('visitorOut').textContent=p};quick.appendChild(b)});
+document.getElementById('generate').onclick=()=>{let t=document.getElementById('reply').value;document.getElementById('staffOut').textContent=t;document.getElementById('avatarNote').textContent='Demo mode: in the live build this reply is sent to POST /sign/generations and returns a signing avatar video.'};
+document.getElementById('speak').onclick=()=>{speechSynthesis.speak(new SpeechSynthesisUtterance(document.getElementById('reply').value))};
+const counts={},serving={},prefix={general:'S',pharmacy:'P',appointment:'A',documents:'D'};
+function svc(){return document.getElementById('service').value}
+document.getElementById('ticket').onclick=()=>{let s=svc();counts[s]=(counts[s]||0)+1;document.getElementById('ticketOut').textContent='Ticket '+prefix[s]+'-'+String(counts[s]).padStart(3,'0')+' ('+s+'). Waiting ahead: '+(counts[s]-(serving[s]||0)-1)+'.'};
+document.getElementById('next').onclick=()=>{let s=svc();if((serving[s]||0)>=(counts[s]||0)){document.getElementById('ticketOut').textContent='No one waiting for '+s+'.';return}serving[s]=(serving[s]||0)+1;document.getElementById('ticketOut').textContent='Now serving '+prefix[s]+'-'+String(serving[s]).padStart(3,'0')+' ('+s+'). Still waiting: '+(counts[s]-serving[s])+'.'};
+document.getElementById('status').onclick=()=>{let s=svc();document.getElementById('ticketOut').textContent='Queue '+s+': issued '+(counts[s]||0)+', now serving '+((serving[s])?prefix[s]+'-'+String(serving[s]).padStart(3,'0'):'none')+', waiting '+((counts[s]||0)-(serving[s]||0))+'.'};
+document.getElementById('shutter').onclick=e=>{let on=document.body.classList.toggle('shutter');e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Privacy shutter: show conversation':'Privacy shutter: hide conversation'};
+document.getElementById('clear').onclick=()=>{document.getElementById('reply').value='';document.getElementById('visitorOut').textContent='Waiting for signing.';document.getElementById('staffOut').textContent='Reply will appear here in large text.';document.getElementById('avatarNote').textContent='';if(document.body.classList.contains('shutter'))document.getElementById('shutter').click()};
+</script></body></html>

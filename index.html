@@ -6,23 +6,27 @@ h1{font-size:42px;margin:0}.sub{color:#c7cdf5;font-size:19px}.grid{display:grid;
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:4px solid #7ee0ff;outline-offset:2px}
 textarea,input{width:100%;box-sizing:border-box;border-radius:12px;padding:13px;font-size:18px;margin:10px 0}.out{background:#fff;color:#111;border-radius:14px;padding:18px;font-size:24px;min-height:70px}
 .badge{display:inline-block;background:#24305e;padding:6px 10px;border-radius:999px}.quick{display:flex;flex-wrap:wrap;gap:8px}.quick button{background:#2b3766;color:#fff}
+body.shutter .private{filter:blur(14px);user-select:none}.privacy{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.privacy button{background:#2b3766;color:#fff}
+body.shutter .privacy #shutter{background:#ffd166;color:#111}
 </style></head><body><main>
 <p class="badge">IRIS 5 hackathon prototype</p><h1>SignBridge Counter</h1>
 <p class="sub">A two-way service counter for Deaf visitors and hearing staff. Sign in, read big text. Type back, show signing avatar and speech. No account needed for the visitor.</p>
 <p id="mode" aria-live="polite">Checking mode...</p>
+<div class="privacy"><button id="shutter" aria-pressed="false">Privacy shutter: hide conversation</button><button id="clear">End visit: clear conversation</button></div>
 <div class="grid">
 <section class="card" aria-labelledby="a"><h2 id="a">1. Visitor signs</h2>
 <p>Upload or paste a sign-language video URL in live mode. In demo mode pick a phrase to test the counter flow.</p>
 <input id="video" aria-label="Sign language video URL" placeholder="https://.../signing.mp4">
 <div class="quick" id="quick"></div><br><button id="translate">Translate signing to text</button>
-<h3>Staff sees</h3><div class="out" id="visitorOut" aria-live="polite">Waiting for signing.</div></section>
+<h3>Staff sees</h3><div class="out private" id="visitorOut" aria-live="polite">Waiting for signing.</div></section>
 <section class="card" aria-labelledby="b"><h2 id="b">2. Staff replies</h2>
-<textarea id="reply" rows="4" aria-label="Staff reply">Please take a number. Your ID card will be ready in ten minutes.</textarea>
+<textarea class="private" id="reply" rows="4" aria-label="Staff reply">Please take a number. Your ID card will be ready in ten minutes.</textarea>
 <button id="generate">Show reply as signing</button> <button id="speak">Speak reply</button>
-<h3>Visitor sees</h3><div class="out" id="staffOut" aria-live="polite">Reply will appear here in large text.</div>
+<h3>Visitor sees</h3><div class="out private" id="staffOut" aria-live="polite">Reply will appear here in large text.</div>
 <p id="avatarNote"></p></section></div>
 <section class="card"><h2>Why this matters</h2><p>Clinics, banks, schools and government counters still expect speech or typing. SignBridge turns an ordinary counter tablet into a shared conversation surface: IRIS 5 reads signing, the reply returns as signing avatar, speech and large text. Queue number, privacy shutter and one-tap common phrases keep it usable under stress.</p>
-<button id="ticket">Print queue ticket S-042</button> <span id="ticketOut" aria-live="polite"></span></section>
+<label>Service <select id="service" aria-label="Queue service"><option value="general">General</option><option value="pharmacy">Pharmacy</option><option value="appointment">Appointment</option><option value="documents">Documents</option></select></label>
+<button id="ticket">Take queue ticket</button> <button id="next">Staff: call next</button> <button id="status">Queue status</button> <span id="ticketOut" aria-live="polite"></span></section>
 </main><script>
 const phrases=["I need help renewing my ID card","Where is the pharmacy?","I have an appointment at nine","Please write it down for me"];
 const quick=document.getElementById('quick');
@@ -34,6 +38,12 @@ document.getElementById('translate').onclick=()=>translate();
 document.getElementById('generate').onclick=async()=>{let t=document.getElementById('reply').value;let d=await post('/api/generate-sign',{text:t});
 document.getElementById('staffOut').textContent=t;document.getElementById('avatarNote').textContent='Signing avatar: '+d.mode+' via '+d.endpoint+'. '+(d.result.note||'Live avatar job created.');};
 document.getElementById('speak').onclick=async()=>{let t=document.getElementById('reply').value;await post('/api/speech',{text:t});speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
-document.getElementById('ticket').onclick=()=>document.getElementById('ticketOut').textContent='Ticket S-042 ready. Counter 3.';
+document.getElementById('ticket').onclick=async()=>{let d=await post('/api/queue-ticket',{service:document.getElementById('service').value});
+document.getElementById('ticketOut').textContent=d.error?('Error: '+d.error):('Ticket '+d.ticket+' ('+d.service+'). Waiting ahead: '+d.waiting_ahead+'. Now serving: '+(d.now_serving||'none')+'.')};
+document.getElementById('next').onclick=async()=>{let d=await post('/api/queue-next',{service:document.getElementById('service').value});
+document.getElementById('ticketOut').textContent=d.error?('Error: '+d.error):('Now serving '+d.now_serving+' ('+d.service+'). Still waiting: '+d.still_waiting+'.')};
+document.getElementById('shutter').onclick=e=>{let on=document.body.classList.toggle('shutter');e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Privacy shutter: show conversation':'Privacy shutter: hide conversation'};
+document.getElementById('clear').onclick=()=>{document.getElementById('video').value='';document.getElementById('reply').value='';document.getElementById('visitorOut').textContent='Waiting for signing.';document.getElementById('staffOut').textContent='Reply will appear here in large text.';document.getElementById('avatarNote').textContent='';if(document.body.classList.contains('shutter'))document.getElementById('shutter').click()};
+document.getElementById('status').onclick=async()=>{let d=await post('/api/queue-status',{service:document.getElementById('service').value});document.getElementById('ticketOut').textContent=d.error?('Error: '+d.error):('Queue '+d.service+': issued '+d.issued+', now serving '+(d.now_serving||'none')+', waiting '+d.waiting+'.')};
 fetch('/health').then(r=>r.json()).then(d=>document.getElementById('mode').textContent=d.live?'Live Sign-Speak API connected.':'Demo mode. Add SIGN_SPEAK_API_KEY on the server for live IRIS 5.');
 </script></body></html>
